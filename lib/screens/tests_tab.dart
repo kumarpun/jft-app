@@ -8,6 +8,7 @@ import '../widgets/load_view.dart';
 import '../widgets/set_card.dart';
 import '../widgets/ui.dart';
 import 'form_screen.dart';
+import 'pdf_screen.dart';
 import 'take_test_screen.dart';
 
 class TestsTab extends StatelessWidget {
@@ -17,12 +18,14 @@ class TestsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LoadView<(List<TestSummary>, List<Announcement>, List<Opening>)>(
+    return LoadView<(List<TestSummary>, List<Announcement>, List<Opening>, List<PdfDoc>)>(
       load: _load,
-      isEmpty: (r) => r.$1.isEmpty && r.$2.isEmpty && r.$3.isEmpty,
-      emptyText: 'No free sets right now.\nCheck Packages for more.',
+      isEmpty: (r) => r.$1.isEmpty && r.$2.isEmpty && r.$3.isEmpty && r.$4.isEmpty,
+      emptyTitle: 'No free sets right now',
+      emptyText: 'Check Buy Packages for more sets.',
+      emptyIcon: Icons.quiz_outlined,
       builder: (c, data) {
-        final (tests, featured, openings) = data;
+        final (tests, featured, openings, pdfs) = data;
         final groups = <String, List<TestSummary>>{};
         for (final t in tests) {
           groups.putIfAbsent(t.category.isEmpty ? 'General' : t.category, () => []).add(t);
@@ -32,17 +35,31 @@ class TestsTab extends StatelessWidget {
         // banners first, then the search box, then the category cards
         final no = openings.length; // opening-date cards come first
         final nb = (featured.isEmpty ? 0 : 1) + no;
+        // one tile per PDF group that has files (Learning Material, Interview Questions), between the search box and the categories
+        // hidden while searching or filtering, so only matching categories show
+        final kinds = q.isNotEmpty || sel != null ? <(String, String)>[] : [for (final k in pdfKinds) if (pdfs.any((p) => p.kinds.contains(k.$1))) k];
+        final np = kinds.length;
         final empty = names.isEmpty;
         return ListView.separated(
           padding: const EdgeInsets.all(16),
-          itemCount: nb + 1 + (empty ? 1 : names.length),
+          itemCount: nb + 1 + np + (empty ? 1 : names.length),
           separatorBuilder: (_, _) => const SizedBox(height: 14),
           itemBuilder: (c, idx) {
             if (idx < no) return _OpeningCard(o: openings[idx]);
             if (idx < nb) return _FeaturedCarousel(auth: auth, items: featured);
             if (idx == nb) return box;
+            if (idx <= nb + np) {
+              final (kind, label) = kinds[idx - nb - 1];
+              final n = pdfs.where((p) => p.kinds.contains(kind)).length;
+              return _PdfGroupTile(
+                title: label,
+                count: n,
+                icon: kind == 'interview' ? Icons.record_voice_over_rounded : Icons.menu_book_rounded,
+                onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => PdfListScreen(auth: auth, kind: kind, title: label))),
+              );
+            }
             if (empty) return Padding(padding: const EdgeInsets.only(top: 24), child: Center(child: Text('No matching category.', style: TextStyle(color: c.pal.muted))));
-            final i = idx - nb - 1;
+            final i = idx - nb - 1 - np;
             return SetCard(
             heading: names[i],
             rows: [
@@ -70,11 +87,12 @@ class TestsTab extends StatelessWidget {
   }
 
   // Featured announcements show as banners above the free sets; a failure here must not hide the sets.
-  Future<(List<TestSummary>, List<Announcement>, List<Opening>)> _load() async {
+  Future<(List<TestSummary>, List<Announcement>, List<Opening>, List<PdfDoc>)> _load() async {
     final tests = auth.repo.freeTests();
     final featured = auth.repo.announcements().then((l) => l.where((a) => a.featured).toList()).catchError((_) => <Announcement>[]);
     final openings = auth.repo.openings().catchError((_) => <Opening>[]);
-    return (await tests, await featured, await openings);
+    final pdfs = auth.repo.pdfs().catchError((_) => <PdfDoc>[]); // older servers have no /pdfs
+    return (await tests, await featured, await openings, await pdfs);
   }
 
   Future<void> _open(BuildContext c, TestSummary t) async {
@@ -142,43 +160,192 @@ class _OpeningCardState extends State<_OpeningCard> {
   Widget build(BuildContext context) {
     final left = widget.o.date.difference(DateTime.now());
     if (left.inSeconds <= 0) return const SizedBox.shrink();
-    final pal = context.pal;
-    final primary = Theme.of(context).colorScheme.primary;
     String two(int n) => n.toString().padLeft(2, '0');
-    Widget unit(String v, String l) => Column(children: [
-          Container(
-            width: 64,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(color: primary, borderRadius: BorderRadius.circular(12)),
-            alignment: Alignment.center,
-            child: Text(v, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+    Widget unit(String v, String l) => Expanded(
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            ShaderMask(
+              shaderCallback: (b) => _gold.createShader(b),
+              child: Text(v, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, height: 1.05, fontFeatures: [FontFeature.tabularFigures()])),
+            ),
+            const SizedBox(height: 3),
+            Text(l, style: const TextStyle(color: Colors.white60, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
+          ]),
+        );
+    Widget sep() => Container(
+          width: 1,
+          height: 40,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_goldHi.withValues(alpha: 0), _goldHi.withValues(alpha: .55), _goldHi.withValues(alpha: 0)]),
           ),
-          const SizedBox(height: 3),
-          Text(l, style: TextStyle(color: pal.muted, fontSize: 10, fontWeight: FontWeight.w600)),
-        ]);
+        );
     final d = widget.o.date;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [pal.surface, pal.primarySoft]),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: pal.border, width: 1.2),
-        boxShadow: [BoxShadow(color: primary.withValues(alpha: .10), blurRadius: 18, offset: const Offset(0, 6))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(widget.o.label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 20, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 4),
-        Text('${d.day} ${_months[d.month - 1]} ${d.year}  |  ${_nepali(d)}', textAlign: TextAlign.center, style: TextStyle(color: pal.muted, fontSize: 15, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 14),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          unit('${left.inDays}', 'days'),
-          unit(two(left.inHours % 24), 'hrs'),
-          unit(two(left.inMinutes % 60), 'min'),
-          unit(two(left.inSeconds % 60), 'sec'),
+    return PhysicalShape(
+      clipper: const _TicketClipper(),
+      clipBehavior: Clip.antiAlias,
+      color: AppColors.primary,
+      elevation: 10,
+      shadowColor: AppColors.primary.withValues(alpha: .6),
+      child: CustomPaint(
+        foregroundPainter: const _TicketPainter(),
+        child: Stack(children: [
+          Positioned.fill(child: Container(decoration: const BoxDecoration(gradient: AppColors.heroGradient))),
+          // dotted texture fading in from the top-right corner
+          const Positioned(right: 0, top: 0, width: 170, height: 120, child: CustomPaint(painter: _DotGrid())),
+          // decorative rings
+          Positioned(right: -60, top: -70, child: Container(width: 190, height: 190, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _goldHi.withValues(alpha: .10), width: 1.5)))),
+          Positioned(right: -30, top: -40, child: Container(width: 130, height: 130, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: .05)))),
+          // diagonal light streak
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: const Alignment(-1, -1),
+                    end: const Alignment(1, 1),
+                    stops: const [.25, .38, .5],
+                    colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: .07), Colors.white.withValues(alpha: 0)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+                      decoration: BoxDecoration(
+                        color: _goldHi.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: _goldHi.withValues(alpha: .45)),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.auto_awesome_rounded, size: 12, color: _goldHi),
+                        const SizedBox(width: 5),
+                        Text('OPENING SOON', style: TextStyle(color: _goldHi, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                      ]),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(widget.o.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: .2)),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      Icon(Icons.calendar_today_rounded, size: 13, color: _goldHi),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text('${d.day} ${_months[d.month - 1]} ${d.year}  ·  ${_nepali(d)}', style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600))),
+                    ]),
+                  ]),
+                ),
+                const SizedBox(width: 12),
+                // megaphone in a gold medallion
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _goldHi.withValues(alpha: .35), width: 1.2),
+                  ),
+                  child: Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: _gold,
+                      boxShadow: [BoxShadow(color: _goldLo.withValues(alpha: .55), blurRadius: 16, offset: const Offset(0, 4))],
+                    ),
+                    child: const Icon(Icons.campaign_rounded, color: Color(0xFF0F2A5C), size: 27),
+                  ),
+                ),
+              ]),
+            ),
+            // ticket stub: countdown below the perforation
+            Container(
+              height: _TicketClipper.stub,
+              color: Colors.black.withValues(alpha: .18),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(children: [
+                unit('${left.inDays}', 'DAYS'),
+                sep(),
+                unit(two(left.inHours % 24), 'HOURS'),
+                sep(),
+                unit(two(left.inMinutes % 60), 'MINUTES'),
+              ]),
+            ),
+          ]),
         ]),
-      ]),
+      ),
     );
   }
+}
+
+const _goldHi = Color(0xFFFFD98A);
+const _goldLo = Color(0xFFE0A33A);
+const _gold = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFE7B0), _goldHi, _goldLo]);
+
+/// Rounded ticket with half-circle notches on both sides where the stub starts.
+class _TicketClipper extends CustomClipper<Path> {
+  const _TicketClipper();
+  static const stub = 88.0;
+  static const notch = 11.0;
+  static Path shape(Size s) {
+    final y = s.height - stub;
+    final card = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(24)));
+    final cuts = Path()
+      ..addOval(Rect.fromCircle(center: Offset(0, y), radius: notch))
+      ..addOval(Rect.fromCircle(center: Offset(s.width, y), radius: notch));
+    return Path.combine(PathOperation.difference, card, cuts);
+  }
+
+  @override
+  Path getClip(Size size) => shape(size);
+  @override
+  bool shouldReclip(_TicketClipper oldClipper) => false;
+}
+
+/// Gold hairline outline plus the dashed perforation between body and stub.
+class _TicketPainter extends CustomPainter {
+  const _TicketPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      _TicketClipper.shape(size),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = _goldHi.withValues(alpha: .28),
+    );
+    final y = size.height - _TicketClipper.stub;
+    final dash = Paint()
+      ..color = _goldHi.withValues(alpha: .45)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    for (var x = _TicketClipper.notch + 8; x < size.width - _TicketClipper.notch - 8; x += 10) {
+      canvas.drawLine(Offset(x, y), Offset(x + 4, y), dash);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TicketPainter oldDelegate) => false;
+}
+
+/// Small dot grid that fades out towards the bottom-left.
+class _DotGrid extends CustomPainter {
+  const _DotGrid();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint();
+    for (var x = 6.0; x < size.width; x += 12) {
+      for (var y = 6.0; y < size.height; y += 12) {
+        final f = ((x / size.width) * (1 - y / size.height)).clamp(0.0, 1.0);
+        p.color = Colors.white.withValues(alpha: .16 * f);
+        canvas.drawCircle(Offset(x, y), 1.3, p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotGrid oldDelegate) => false;
 }
 
 /// One featured item shows as a banner; several slide as an auto-advancing carousel with dots.
@@ -349,12 +516,69 @@ class _FeaturedBanner extends StatelessWidget {
   }
 }
 
+/// Free-sets entry for an admin PDF group (learning material / interview questions).
+class _PdfGroupTile extends StatelessWidget {
+  final String title;
+  final int count;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _PdfGroupTile({required this.title, required this.count, required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final r = BorderRadius.circular(22);
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [context.pal.surface, context.pal.primarySoft]),
+        borderRadius: r,
+        border: Border.all(color: context.pal.border, width: 1.2),
+        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: .08), blurRadius: 14, offset: const Offset(0, 5))],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: r,
+        child: InkWell(
+          borderRadius: r,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Row(children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(16), boxShadow: AppColors.softShadow),
+                child: Icon(icon, color: Colors.white, size: 26),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: context.pal.text, height: 1.2)),
+                  const SizedBox(height: 3),
+                  Row(children: [
+                    Icon(Icons.picture_as_pdf_rounded, size: 14, color: context.pal.muted),
+                    const SizedBox(width: 4),
+                    Text('$count ${count == 1 ? 'set' : 'sets'}', style: TextStyle(color: context.pal.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  ]),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right_rounded, color: primary, size: 26),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class TestCard extends StatelessWidget {
   final String title, description, category, meta;
   final int? best;
+  final IconData icon;
   final VoidCallback onTap;
   const TestCard(
-      {super.key, required this.title, this.description = '', this.category = '', required this.meta, this.best, required this.onTap});
+      {super.key, required this.title, this.description = '', this.category = '', required this.meta, this.best, this.icon = Icons.edit_note_rounded, required this.onTap});
 
   @override
   Widget build(BuildContext context) => LuxCard(
@@ -364,7 +588,7 @@ class TestCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(14)),
-            child: const Icon(Icons.edit_note_rounded, color: Colors.white, size: 26),
+            child: Icon(icon, color: Colors.white, size: 26),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -374,13 +598,15 @@ class TestCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(description, style: TextStyle(color: context.pal.muted, fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
-              const SizedBox(height: 10),
-              Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                if (category.isNotEmpty) Pill(category),
-                Text(meta, style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
-                if (best != null)
-                  Pill('Best $best%', color: percentColor(best!), bg: best! >= 50 ? context.pal.okSoft : context.pal.dangerSoft),
-              ]),
+              if (category.isNotEmpty || meta.isNotEmpty || best != null) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (category.isNotEmpty) Pill(category),
+                  if (meta.isNotEmpty) Text(meta, style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
+                  if (best != null)
+                    Pill('Best $best%', color: percentColor(best!), bg: best! >= 50 ? context.pal.okSoft : context.pal.dangerSoft),
+                ]),
+              ],
             ]),
           ),
           Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.primary),

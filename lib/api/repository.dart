@@ -45,6 +45,10 @@ class Repository {
   Future<List<TestSummary>> freeTests() async =>
       [for (final t in (await api.get('/tests'))['tests']) TestSummary.fromJson(t)];
 
+  /// PDFs shown on the Free Sets tab.
+  Future<List<PdfDoc>> pdfs() async =>
+      [for (final p in ((await api.get('/pdfs'))['pdfs'] as List? ?? [])) PdfDoc.fromJson(p)];
+
   Future<TestPaper> test(int id) async {
     final j = await api.get('/tests/$id');
     final t = j['test'];

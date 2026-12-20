@@ -15,7 +15,9 @@ class AnnouncementsTab extends StatelessWidget {
     return LoadView<List<Announcement>>(
       load: () async => (await auth.repo.announcements()).where((a) => !a.featured).toList(),
       isEmpty: (l) => l.isEmpty,
-      emptyText: 'No announcements.',
+      emptyTitle: 'No news yet',
+      emptyText: 'Announcements from JFT Sensei will appear here.',
+      emptyIcon: Icons.campaign_outlined,
       builder: (c, list) => ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: list.length,

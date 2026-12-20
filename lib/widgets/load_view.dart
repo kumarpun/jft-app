@@ -7,7 +7,17 @@ class LoadView<T> extends StatefulWidget {
   final Widget Function(BuildContext, T) builder;
   final bool Function(T)? isEmpty;
   final String emptyText;
-  const LoadView({super.key, required this.load, required this.builder, this.isEmpty, this.emptyText = 'Nothing here yet.'});
+  final String? emptyTitle; // bold line above [emptyText]
+  final IconData emptyIcon;
+  const LoadView({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.isEmpty,
+    this.emptyText = 'Nothing here yet.',
+    this.emptyTitle,
+    this.emptyIcon = Icons.inbox_outlined,
+  });
   @override
   State<LoadView<T>> createState() => _LoadViewState<T>();
 }
@@ -51,9 +61,8 @@ class _LoadViewState<T> extends State<LoadView<T>> {
         if (widget.isEmpty?.call(data) ?? false) {
           return RefreshIndicator(
             onRefresh: _refresh,
-            child: ListView(children: [
-              const SizedBox(height: 140),
-              Center(child: Text(widget.emptyText, style: TextStyle(color: context.pal.muted))),
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 72, 16, 16), children: [
+              EmptyState(icon: widget.emptyIcon, title: widget.emptyTitle, text: widget.emptyText),
             ]),
           );
         }
@@ -61,4 +70,31 @@ class _LoadViewState<T> extends State<LoadView<T>> {
       },
     );
   }
+}
+
+/// Card shown when a list has nothing to show: gradient icon badge, optional title, muted text.
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String? title;
+  final String text;
+  const EmptyState({super.key, required this.icon, this.title, required this.text});
+
+  @override
+  Widget build(BuildContext context) => LuxCard(
+        padding: const EdgeInsets.fromLTRB(24, 32, 24, 32),
+        child: Column(children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(shape: BoxShape.circle, gradient: AppColors.brandGradient, boxShadow: AppColors.softShadow),
+            child: Icon(icon, size: 34, color: Colors.white),
+          ),
+          const SizedBox(height: 18),
+          if (title != null) ...[
+            Text(title!, textAlign: TextAlign.center, style: TextStyle(color: context.pal.text, fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+          ],
+          Text(text, textAlign: TextAlign.center, style: TextStyle(color: context.pal.muted, fontSize: 14.5, height: 1.45, fontWeight: FontWeight.w500)),
+        ]),
+      );
 }

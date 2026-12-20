@@ -39,6 +39,8 @@ dependencies:
   url_launcher: ^6.3.3
   webview_flutter: ^4.14.1
   google_sign_in: ^7.2.0
+  pdfrx: ^2.4.7
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

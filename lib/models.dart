@@ -217,3 +217,23 @@ class Notif {
         read = j['read'] == true,
         createdAt = DateTime.tryParse('${j['createdAt']}')?.toLocal();
 }
+
+/// A PDF the admin shows on the Free Sets tab. [url] is relative to the server and needs the Bearer header.
+class PdfDoc {
+  final int id, size;
+  final String title, url;
+  final List<String> kinds; // 'learning' and/or 'interview': one PDF can be in both groups
+  PdfDoc.fromJson(Map<String, dynamic> j)
+      : id = j['id'],
+        title = j['title'] ?? '',
+        kinds = _pdfKinds(j['kinds'] ?? j['kind']),
+        size = ((j['size'] ?? 0) as num).toInt(),
+        url = j['url'] ?? '/pdf/${j['id']}';
+  static List<String> _pdfKinds(Object? raw) {
+    final list = raw is List ? raw.map((e) => '$e').toList() : '${raw ?? ''}'.split(',');
+    final kinds = ['learning', 'interview'].where(list.contains).toList();
+    return kinds.isEmpty ? const ['learning'] : kinds;
+  }
+
+  String get sizeLabel => size >= 1024 * 1024 ? '${(size / 1024 / 1024).toStringAsFixed(1)} MB' : '${(size / 1024).round().clamp(1, 1 << 30)} KB';
+}

@@ -16,7 +16,9 @@ class ResultsTab extends StatelessWidget {
     return LoadView<List<ResultSummary>>(
       load: auth.repo.results,
       isEmpty: (l) => l.isEmpty,
-      emptyText: 'No attempts yet. Take a set to see results.',
+      emptyTitle: 'No results yet',
+      emptyText: 'Take a set to see your results here.',
+      emptyIcon: Icons.insights_rounded,
       builder: (c, list) => ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: list.length,

@@ -17,9 +17,12 @@ class MyPackagesTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LoadView<List<Purchase>>(
-      load: () async => (await auth.repo.myPackages()).where((p) => p.status != 'pending').toList(),
+      // Only active packages; expired ones are hidden and can be re-bought under Buy Packages.
+      load: () async => (await auth.repo.myPackages()).where((p) => p.status == 'active').toList(),
       isEmpty: (l) => l.isEmpty,
-      emptyText: "You haven't requested any package yet.",
+      emptyTitle: 'No active packages',
+      emptyText: 'Packages you buy show up here. Browse Buy Packages to get started.',
+      emptyIcon: Icons.local_library_outlined,
       builder: (c, list) => ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: list.length,

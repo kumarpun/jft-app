@@ -109,7 +109,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         key: ValueKey(_gen),
         load: _load,
         isEmpty: (_) => _items.isEmpty,
-        emptyText: 'No notifications yet.',
+        emptyTitle: 'No notifications yet',
+        emptyText: "We'll let you know when something new arrives.",
+        emptyIcon: Icons.notifications_none_rounded,
         builder: (c, _) => ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
           itemCount: _items.length,

@@ -128,7 +128,9 @@ class PackagesTab extends StatelessWidget {
       // Purchased (active) packages live under My Packages; only show what can still be bought here.
       load: () async => [for (final p in await auth.repo.packages()) if (p.myStatus != 'active') p],
       isEmpty: (l) => l.isEmpty,
-      emptyText: 'No packages to buy right now. Your purchased packages are under My Packages.',
+      emptyTitle: 'Nothing to buy right now',
+      emptyText: 'Your purchased packages are under My Packages.',
+      emptyIcon: Icons.storefront_outlined,
       builder: (c, all) => _Filtered(
         all: all,
         labelOf: (p) {
