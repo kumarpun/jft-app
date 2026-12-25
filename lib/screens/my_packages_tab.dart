@@ -7,6 +7,7 @@ import '../widgets/load_view.dart';
 import '../widgets/set_card.dart';
 import '../widgets/ui.dart';
 import 'form_screen.dart';
+import 'pdf_screen.dart';
 import 'take_test_screen.dart';
 
 class MyPackagesTab extends StatelessWidget {
@@ -18,7 +19,8 @@ class MyPackagesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return LoadView<List<Purchase>>(
       // Only active packages; expired ones are hidden and can be re-bought under Buy Packages.
-      load: () async => (await auth.repo.myPackages()).where((p) => p.status == 'active').toList(),
+      // Packages whose folders are all unpublished come back with no sets: hide them too, unless they have PDFs.
+      load: () async => (await auth.repo.myPackages()).where((p) => p.status == 'active' && (p.tests.isNotEmpty || p.pdfs.isNotEmpty)).toList(),
       isEmpty: (l) => l.isEmpty,
       emptyTitle: 'No active packages',
       emptyText: 'Packages you buy show up here. Browse Buy Packages to get started.',
@@ -27,68 +29,87 @@ class MyPackagesTab extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         itemCount: list.length,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (c, i) {
-          final p = list[i];
-          final (label, fg, bg) = switch (p.status) {
-            'active' => (timeLeft(p.secondsLeft ?? 0, suffix: false), AppColors.ok, context.pal.okSoft),
-            'pending' => ('Pending approval', AppColors.warn, const Color(0xFFFFFBEB)),
-            _ => ('Expired', AppColors.danger, context.pal.dangerSoft),
-          };
-          final active = p.status == 'active';
-          return SetCard(
-            heading: heading(p.tests, p.name),
-            count: p.tests.length,
-            days: p.days,
-            extra: cats(p.tests).isEmpty ? null : Text(p.name, style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w600)),
-            topRight: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (active)
-                LiveLeft(seconds: p.secondsLeft ?? 0, builder: (l) => Pill(l, color: fg, bg: bg, icon: Icons.timer_outlined))
-              else
-                Pill(label, color: fg, bg: bg),
-              if (p.status == 'pending') ...[
-                const SizedBox(width: 6),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 26),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                  ),
-                  onPressed: () => _resend(c, p),
-                  icon: const Icon(Icons.send_rounded, size: 12),
-                  label: const Text('Resend'),
-                ),
-                const SizedBox(width: 6),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 26),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: AppColors.danger,
-                    side: const BorderSide(color: AppColors.danger),
-                    textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                  ),
-                  onPressed: () => _cancel(c, p),
-                  child: const Text('Cancel'),
-                ),
-              ],
-            ]),
-            emptyText: p.status == 'pending' ? 'Complete payment via WhatsApp; access unlocks once approved.' : '',
-            rows: [
-              if (active)
-                for (final t in p.tests)
-                  SetRowData(
-                    title: t.title,
-                    group: t.folder,
-                    meta: [if (!t.isForm) '${t.questionCount} questions', if (t.durationSeconds > 0) formatDuration(t.durationSeconds)].join(' · '),
-                    trailing: Icon(t.isForm ? Icons.open_in_new_rounded : Icons.play_circle_outline, color: Theme.of(context).colorScheme.primary),
-                    onTap: () => _open(c, t),
-                  ),
-            ],
-          );
-        },
+        itemBuilder: (c, i) => _card(c, list[i]),
       ),
     );
+  }
+
+  Widget _card(BuildContext context, Purchase p) {
+    final active = p.status == 'active';
+    // Taken now, not on tap: finishing a test rebuilds this tab, and the open sets page would keep a dead context.
+    final nav = Navigator.of(context);
+    return SetCard(
+      heading: p.title ?? heading(p.tests, p.name),
+      count: p.tests.length,
+      days: p.days,
+      note: [
+        // Only for several categories: the package's name doesn't follow when its category is renamed.
+        if (p.title == null && cats(p.tests).length > 1) p.name,
+        if (p.status == 'pending') 'Complete payment via WhatsApp; access unlocks once approved.',
+      ].join('\n'),
+      topRight: active ? _timeLeft(p) : null,
+      footer: active ? null : _inactive(context, p),
+      rows: [
+        if (active) ...[
+          for (final d in p.pdfs) pdfRow(nav, auth, d),
+          for (final t in p.tests)
+            SetRowData(
+              kind: t.isForm ? SetKind.form : SetKind.exam,
+              title: t.title,
+              group: t.folder,
+              meta: [if (!t.isForm) '${t.questionCount} ${t.questionCount == 1 ? 'question' : 'questions'}', if (t.durationSeconds > 0) formatDuration(t.durationSeconds)].join(' · '),
+              trailing: Icon(t.isForm ? Icons.open_in_new_rounded : Icons.chevron_right_rounded, size: t.isForm ? 24 : 30, color: AppColors.goldDeep),
+              onTap: () => _open(nav, t),
+            ),
+        ],
+      ],
+    );
+  }
+
+  /// Time left of an active package, counting down.
+  Widget _timeLeft(Purchase p) => Container(
+        padding: const EdgeInsets.fromLTRB(9, 5, 12, 5),
+        decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.hourglass_bottom_rounded, size: 15, color: AppColors.gold),
+          const SizedBox(width: 5),
+          LiveLeft(
+            seconds: p.secondsLeft ?? 0,
+            builder: (l) => Text(
+              l,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                fontFeatures: [FontFeature.tabularFigures()], // digits keep their place while ticking
+              ),
+            ),
+          ),
+        ]),
+      );
+
+  /// Ticket stub of a pending or expired package.
+  Widget _inactive(BuildContext context, Purchase p) {
+    final pending = p.status == 'pending';
+    ButtonStyle style([Color? color]) => OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 34),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: color,
+          side: color == null ? null : BorderSide(color: color),
+          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+        );
+    return Row(children: [
+      Expanded(
+        child: Text(pending ? 'Pending approval' : 'Expired',
+            style: TextStyle(color: pending ? AppColors.warn : AppColors.danger, fontSize: 14.5, fontWeight: FontWeight.w800)),
+      ),
+      if (pending) ...[
+        OutlinedButton(style: style(), onPressed: () => _resend(context, p), child: const Text('Resend')),
+        const SizedBox(width: 6),
+        OutlinedButton(style: style(AppColors.danger), onPressed: () => _cancel(context, p), child: const Text('Cancel')),
+      ],
+    ]);
   }
 
   Future<void> _resend(BuildContext c, Purchase p) async {
@@ -123,12 +144,12 @@ class MyPackagesTab extends StatelessWidget {
     }
   }
 
-  Future<void> _open(BuildContext c, PackageTest t) async {
+  Future<void> _open(NavigatorState nav, PackageTest t) async {
     if (t.isForm) {
-      await Navigator.push(c, MaterialPageRoute(builder: (_) => FormScreen(title: t.title, url: t.formUrl!, durationSeconds: t.durationSeconds)));
+      await nav.push(MaterialPageRoute(builder: (_) => FormScreen(title: t.title, url: t.formUrl!, durationSeconds: t.durationSeconds)));
       return;
     }
-    await Navigator.push(c, MaterialPageRoute(builder: (_) => TakeTestScreen(auth: auth, testId: t.id)));
+    await nav.push(MaterialPageRoute(builder: (_) => TakeTestScreen(auth: auth, testId: t.id)));
     onChanged();
   }
 }

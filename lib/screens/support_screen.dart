@@ -42,7 +42,7 @@ class SupportScreen extends StatelessWidget {
                       Text(sub, style: TextStyle(color: pal.muted, fontSize: 12.5)),
                     ]),
                   ),
-                  Icon(Icons.chevron_right_rounded, color: pal.muted),
+                  const Icon(Icons.chevron_right_rounded, color: AppColors.goldDeep),
                 ]),
               ),
             ),

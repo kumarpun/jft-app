@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 /// Loads data via [load], shows spinner/error/empty, pull-to-refresh.
+/// Also reloads quietly when its tab is opened again or the app returns to the front, so newly published content appears.
 class LoadView<T> extends StatefulWidget {
   final Future<T> Function() load;
   final Widget Function(BuildContext, T) builder;
@@ -24,6 +26,52 @@ class LoadView<T> extends StatefulWidget {
 
 class _LoadViewState<T> extends State<LoadView<T>> {
   late Future<T> _f = widget.load();
+  late final AppLifecycleListener _life = AppLifecycleListener(onResume: () {
+    if (_visible) _reloadQuietly();
+  });
+  bool _visible = true;
+  bool _reloading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _life; // start listening
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  // IndexedStack marks the tabs it hides as not visible.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final was = _visible;
+    _visible = Visibility.of(context);
+    if (_visible && !was) _reloadQuietly();
+  }
+
+  // Keeps the current content on screen while loading and when the reload fails.
+  Future<void> _reloadQuietly() async {
+    if (_reloading) return;
+    _reloading = true;
+    final shown = _f;
+    final T data;
+    try {
+      data = await widget.load();
+    } catch (_) {
+      return; // keep what is on screen; pull-to-refresh reports errors
+    } finally {
+      _reloading = false;
+    }
+    // A pull-to-refresh started meanwhile wins.
+    if (!mounted || !identical(shown, _f)) return;
+    setState(() {
+      _f = SynchronousFuture(data);
+    });
+  }
 
   Future<void> _refresh() async {
     final f = widget.load();
@@ -33,6 +81,17 @@ class _LoadViewState<T> extends State<LoadView<T>> {
     try {
       await f;
     } catch (_) {}
+  }
+
+  bool _pageAtTop = true;
+
+  // Also let nested vertical lists (e.g. an expanded set list) pull to refresh, but only while the page itself is at the top.
+  bool _canRefresh(ScrollNotification n) {
+    if (n.depth == 0) {
+      _pageAtTop = n.metrics.extentBefore <= 0;
+      return true;
+    }
+    return _pageAtTop && n.metrics.axis == Axis.vertical;
   }
 
   @override
@@ -66,7 +125,7 @@ class _LoadViewState<T> extends State<LoadView<T>> {
             ]),
           );
         }
-        return RefreshIndicator(onRefresh: _refresh, child: widget.builder(context, data));
+        return RefreshIndicator(onRefresh: _refresh, notificationPredicate: _canRefresh, child: widget.builder(context, data));
       },
     );
   }

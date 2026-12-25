@@ -83,6 +83,18 @@ class AuthController extends ChangeNotifier {
     return true;
   }
 
+  /// Sets a new password from an emailed link, which revokes that account's sessions.
+  Future<void> resetPassword(String token, String password) async {
+    await repo.resetPassword(token, password);
+    if (api.token == null) return;
+    // The link may belong to a different account, so only sign out here if our own session was revoked.
+    try {
+      await repo.me();
+    } on ApiException catch (e) {
+      if (e.unauthorized) await _clear();
+    }
+  }
+
   Future<void> logout() async {
     await repo.logout();
     await _clear();

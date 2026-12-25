@@ -26,6 +26,11 @@ class Repository {
     return (j['message'] as String?) ?? 'If that email is registered, a reset link has been sent.';
   }
 
+  /// [token] comes from the emailed link. The server signs out every device on success.
+  Future<void> resetPassword(String token, String password) async {
+    await api.post('/auth/reset-password', {'token': token, 'password': password});
+  }
+
   Future<void> changePassword(String currentPassword, String newPassword) async {
     await api.post('/auth/change-password', {'currentPassword': currentPassword, 'newPassword': newPassword});
   }
@@ -45,9 +50,11 @@ class Repository {
   Future<List<TestSummary>> freeTests() async =>
       [for (final t in (await api.get('/tests'))['tests']) TestSummary.fromJson(t)];
 
-  /// PDFs shown on the Free Sets tab.
-  Future<List<PdfDoc>> pdfs() async =>
-      [for (final p in ((await api.get('/pdfs'))['pdfs'] as List? ?? [])) PdfDoc.fromJson(p)];
+  /// PDFs shown on the Free Sets tab, then those of free categories ([PdfDoc.category] set).
+  Future<List<PdfDoc>> pdfs() async {
+    final j = await api.get('/pdfs');
+    return [for (final p in [...?(j['pdfs'] as List?), ...?(j['categoryPdfs'] as List?)]) PdfDoc.fromJson(p)];
+  }
 
   Future<TestPaper> test(int id) async {
     final j = await api.get('/tests/$id');

@@ -80,6 +80,11 @@ class AppColors {
   static const ok = Color(0xFF15803D);
   static const warn = Color(0xFFB45309);
 
+  // Same golds as the "Opening soon" card.
+  static const gold = Color(0xFFF5B83D);
+  static const goldDeep = Color(0xFFD9901A); // bare arrows: readable on light surfaces
+  static const goldGradient = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFE07A), gold]);
+
   static const brandGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

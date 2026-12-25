@@ -6,6 +6,7 @@ import '../models.dart';
 import '../state/auth_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/load_view.dart';
+import '../widgets/set_card.dart';
 import '../widgets/ui.dart';
 import 'tests_tab.dart' show TestCard;
 
@@ -27,7 +28,7 @@ class _PdfScreenState extends State<PdfScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: topBar(context, widget.doc.title),
+      appBar: topBar(context, widget.doc.title, titleSize: 16),
       body: FutureBuilder<File>(
         future: _file,
         builder: (c, snap) {
@@ -56,6 +57,15 @@ class _PdfScreenState extends State<PdfScreen> {
         ),
       );
 }
+
+/// Row for a category's PDF among its sets; opens [PdfScreen].
+SetRowData pdfRow(NavigatorState nav, AuthController auth, PdfDoc d) => SetRowData(
+      kind: SetKind.pdf,
+      title: d.title,
+      meta: 'PDF · ${d.sizeLabel}',
+      trailing: const Icon(Icons.chevron_right_rounded, size: 30, color: AppColors.goldDeep),
+      onTap: () => nav.push(MaterialPageRoute(builder: (_) => PdfScreen(auth: auth, doc: d))),
+    );
 
 /// The two PDF groups the admin can upload to: (kind, tile/screen title).
 const pdfKinds = [('learning', 'Learning Material'), ('interview', 'Interview Questions')];

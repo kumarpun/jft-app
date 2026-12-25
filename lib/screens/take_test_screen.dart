@@ -7,11 +7,14 @@ import '../widgets/net_image.dart';
 import '../widgets/ui.dart';
 import 'result_screen.dart';
 
-// Colours taken from the web exam UI (.exam in globals.css).
-const _examGreen = Color(0xFF0F2A5C);
-const _examGreenDark = Color(0xFF081A3E);
-const _examBlue = Color(0xFFE3ECFB);
-const _examGrey = Color(0xFF9CA3AF);
+// Look of the real JFT exam: green bars on a white page. Fixed colours, the same in dark mode.
+const _examGreen = Color(0xFF6A8E3A);
+const _examGreenDark = Color(0xFF4F6E27);
+const _examGreenSoft = Color(0xFFE6F0D8); // chosen answer
+const _examBlue = Color(0xFFEAF4FD);
+const _examYellow = Color(0xFFFFE9A6);
+const _examLine = Color(0xFFDDE3D5);
+const _numHeight = 30.0, _numExtent = 36.0; // number chip, and chip plus gap
 const _sectionSize = 12;
 
 class TakeTestScreen extends StatefulWidget {
@@ -121,7 +124,7 @@ class _TakeTestScreenState extends State<TakeTestScreen> {
   void _go(int i) {
     setState(() => _index = i);
     if (_strip.hasClients) {
-      final target = (i * 50.0 - 80).clamp(0.0, _strip.position.maxScrollExtent);
+      final target = (i * _numExtent - _strip.position.viewportDimension / 2).clamp(0.0, _strip.position.maxScrollExtent);
       _strip.animateTo(target, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
     }
   }
@@ -171,7 +174,7 @@ class _TakeTestScreenState extends State<TakeTestScreen> {
         _leave();
       },
       child: Scaffold(
-        backgroundColor: context.pal.surface,
+        backgroundColor: Colors.white,
         body: Stack(children: [
           Column(children: [
             // Black top bar: question / section, clock, finish button.
@@ -228,8 +231,8 @@ class _TakeTestScreenState extends State<TakeTestScreen> {
                   ),
                 TextButton(
                   style: TextButton.styleFrom(
-                    backgroundColor: const Color(0xFFB5CEF7),
-                    foregroundColor: const Color(0xFF0B1B3F),
+                    backgroundColor: _examYellow,
+                    foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -259,82 +262,69 @@ class _TakeTestScreenState extends State<TakeTestScreen> {
                 ]),
               ),
             ),
-            // Question number strip.
-            Container(
-              height: 48,
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.pal.border))),
-              child: ListView.builder(
-                controller: _strip,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.all(8),
-                itemCount: p.questions.length,
-                itemBuilder: (c, i) {
-                  final cur = i == _index;
-                  final done = _answers.containsKey(p.questions[i].id);
-                  final color = cur ? _examGreen : (done ? _examGreenDark : _examGrey);
-                  return GestureDetector(
-                    onTap: () => _go(i),
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: CustomPaint(
-                        painter: _NumPainter(color, cur),
-                        child: SizedBox(
-                          width: cur ? 58 : 44,
-                          height: 32,
-                          child: Padding(
-                            padding: EdgeInsets.only(right: cur ? 14 : 0),
-                            child: Center(
-                              child: Text('${i + 1}',
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
-                            ),
+            // Question numbers down the left, question on the right.
+            Expanded(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(
+                  width: 70,
+                  child: ListView.builder(
+                    controller: _strip,
+                    padding: const EdgeInsets.only(left: 8, top: 12, bottom: 12),
+                    itemExtent: _numExtent,
+                    itemCount: p.questions.length,
+                    itemBuilder: (c, i) => _NumChip(
+                      number: i + 1,
+                      current: i == _index,
+                      answered: _answers.containsKey(p.questions[i].id),
+                      onTap: () => _go(i),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(key: ValueKey(_index), padding: const EdgeInsets.fromLTRB(10, 12, 14, 12), children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      color: _examBlue,
+                      child: Text(q.text, style: const TextStyle(fontSize: 19, height: 1.45, color: Colors.black)),
+                    ),
+                    if (q.imageUrl != null && q.imageUrl!.isNotEmpty)
+                      Padding(padding: const EdgeInsets.only(top: 18), child: NetImage(api: widget.auth.api, url: q.imageUrl)),
+                    if (q.videoId != null && q.videoId!.isNotEmpty) VideoBox(videoId: q.videoId!),
+                    const SizedBox(height: 28),
+                    for (final k in ['A', 'B', 'C', 'D'])
+                      if ((q.options[k] ?? '').isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: _ExamOption(
+                            text: q.options[k]!,
+                            selected: _answers[q.id] == k,
+                            onTap: () => setState(() => _answers[q.id] = k),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            // Question body.
-            Expanded(
-              child: ListView(padding: const EdgeInsets.all(12), children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(color: _examBlue, borderRadius: BorderRadius.circular(4)),
-                  child: Text(q.text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, height: 1.4)),
+                  ]),
                 ),
-                if (q.imageUrl != null && q.imageUrl!.isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(top: 18), child: NetImage(api: widget.auth.api, url: q.imageUrl)),
-                if (q.videoId != null && q.videoId!.isNotEmpty) VideoBox(videoId: q.videoId!),
-                const SizedBox(height: 14),
-                for (final k in ['A', 'B', 'C', 'D'])
-                  if ((q.options[k] ?? '').isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _ExamOption(
-                        letter: k,
-                        text: q.options[k]!,
-                        selected: _answers[q.id] == k,
-                        onTap: () => setState(() => _answers[q.id] = k),
-                      ),
-                    ),
               ]),
             ),
             // Sticky actions.
             Container(
-              decoration: BoxDecoration(color: context.pal.surface, border: Border(top: BorderSide(color: context.pal.border))),
+              decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: _examLine))),
               padding: EdgeInsets.fromLTRB(12, 8, 12, MediaQuery.of(context).padding.bottom + 10),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text('${_answers.length}/${p.questions.length} answered',
-                      style: TextStyle(fontSize: 12, color: context.pal.muted)),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF5F6B52))),
                 ),
                 const SizedBox(height: 6),
                 Row(children: [
                   Expanded(
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _examGreenDark,
+                        disabledForegroundColor: Colors.black38,
+                        side: BorderSide(color: _index == 0 ? _examLine : _examGreen),
+                      ),
                       onPressed: _index == 0 ? null : () => _go(_index - 1),
                       child: const Text('← Previous'),
                     ),
@@ -343,10 +333,11 @@ class _TakeTestScreenState extends State<TakeTestScreen> {
                   Expanded(
                     child: last
                         ? FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: _examGreenDark, disabledBackgroundColor: _examLine),
                             onPressed: _submitting ? null : _submit,
                             child: Text(_submitting ? 'Submitting…' : 'Submit test'))
                         : FilledButton(
-                            style: secEnd ? FilledButton.styleFrom(backgroundColor: AppColors.primaryDark) : null,
+                            style: FilledButton.styleFrom(backgroundColor: secEnd ? _examGreenDark : _examGreen),
                             onPressed: () => _go(_index + 1),
                             child: Text(secEnd ? 'Finish section' : 'Next →')),
                   ),
@@ -396,58 +387,93 @@ class _TakeTestScreenState extends State<TakeTestScreen> {
   }
 }
 
-/// Question number chip; the current one has an arrow on its right edge (web `.exam-num.current::after`).
-class _NumPainter extends CustomPainter {
-  final Color color;
-  final bool current;
-  _NumPainter(this.color, this.current);
+/// Question number: green chip with a dot that turns solid white once answered.
+/// The current one has a black outline and an arrow pointing at the question.
+class _NumChip extends StatelessWidget {
+  final int number;
+  final bool current, answered;
+  final VoidCallback onTap;
+  const _NumChip({required this.number, required this.current, required this.answered, required this.onTap});
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    if (!current) {
-      canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6)), paint);
-      return;
-    }
-    const arrow = 14.0;
-    final body = size.width - arrow;
-    final path = Path()
-      ..moveTo(6, 0)
-      ..lineTo(body, 0)
-      ..lineTo(size.width, size.height / 2)
-      ..lineTo(body, size.height)
-      ..lineTo(6, size.height)
-      ..quadraticBezierTo(0, size.height, 0, size.height - 6)
-      ..lineTo(0, 6)
-      ..quadraticBezierTo(0, 0, 6, 0)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: current,
+        label: 'Question $number, ${answered ? 'answered' : 'not answered'}',
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 62,
+              height: _numHeight,
+              child: Stack(children: [
+                if (current) const Positioned.fill(child: CustomPaint(painter: _ArrowPainter())),
+                Container(
+                  width: 52,
+                  height: _numHeight,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _examGreen,
+                    borderRadius: BorderRadius.circular(3),
+                    border: current ? Border.all(color: Colors.black, width: 2) : null,
+                  ),
+                  child: Text('$number', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+                ),
+                Positioned(
+                  left: 40,
+                  bottom: 5,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: answered ? Colors.white : Colors.white.withValues(alpha: .35)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Green arrow head on the right edge of the current number.
+class _ArrowPainter extends CustomPainter {
+  const _ArrowPainter();
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+        Path()
+          ..moveTo(52, 3)
+          ..lineTo(size.width, size.height / 2)
+          ..lineTo(52, size.height - 3)
+          ..close(),
+        Paint()..color = _examGreen,
+      );
 
   @override
-  bool shouldRepaint(_NumPainter o) => o.color != color || o.current != current;
+  bool shouldRepaint(_ArrowPainter o) => false;
 }
 
 class _ExamOption extends StatelessWidget {
-  final String letter, text;
+  final String text;
   final bool selected;
   final VoidCallback onTap;
-  const _ExamOption({required this.letter, required this.text, required this.selected, required this.onTap});
+  const _ExamOption({required this.text, required this.selected, required this.onTap});
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? context.pal.primarySoft : context.pal.surface,
-            border: Border.all(color: selected ? _examGreen : context.pal.text, width: 2),
-          ),
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: '$letter. ', style: const TextStyle(fontWeight: FontWeight.w700)),
-              TextSpan(text: text),
-            ]),
-            style: TextStyle(fontSize: 17, height: 1.35, color: context.pal.text),
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: BoxDecoration(
+              color: selected ? _examGreenSoft : Colors.white,
+              border: Border.all(color: selected ? _examGreen : Colors.black, width: 2),
+            ),
+            child: Text(text, style: const TextStyle(fontSize: 17, height: 1.35, fontWeight: FontWeight.w700, color: Colors.black)),
           ),
         ),
       );

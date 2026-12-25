@@ -74,6 +74,7 @@ class Package {
   final double price;
   final double? originalPrice;
   final List<PackageTest> tests;
+  final List<PdfDoc> pdfs; // come with the package; only listed here, opening one needs the purchase
   final String? myStatus; // pending | active | null
   final List<int> pendingIds; // purchase ids still awaiting admin approval
   /// Set for a grouped paid category: buying it requests a category-wide package.
@@ -82,6 +83,10 @@ class Package {
   final List<(String, int)> categories;
   /// Sub-category names of individually added sets (card heading).
   final List<String> setCategories;
+  /// Set when the card belongs to exactly one category made by "Copy category" (e.g. 1/2/3 week copies):
+  /// cards sharing [linkId] are shown as one card with a choice per length/price, titled by the lowest [linkRank]'s [linkName].
+  final String? linkId, linkName;
+  final int linkRank;
   Package.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         name = j['name'] ?? '',
@@ -90,26 +95,42 @@ class Package {
         price = (j['price'] ?? 0).toDouble(),
         originalPrice = j['originalPrice']?.toDouble(),
         tests = [for (final t in j['tests'] ?? []) PackageTest.fromJson(t)],
+        pdfs = [for (final d in j['pdfs'] ?? []) PdfDoc.fromJson(d)],
         myStatus = j['myStatus'],
         pendingIds = [for (final i in j['pendingIds'] ?? []) (i as num).toInt()],
         category = j['category'],
         setCategories = [for (final c in j['setCategories'] ?? []) c.toString()],
-        categories = [for (final c in j['categories'] ?? []) (c['name'] as String, (c['sets'] as num).toInt())];
+        categories = [for (final c in j['categories'] ?? []) (c['name'] as String, (c['sets'] as num).toInt())],
+        linkId = j['linkId']?.toString(),
+        linkName = j['linkName'],
+        linkRank = (j['linkRank'] as num?)?.toInt() ?? 0;
+
+  /// Whether this package sells sets of the category called [name]. The admin's names can differ in spacing
+  /// ("KAIGO (JAPANESE)" and "KAIGO (JAPANESE )"), so spaces and letter case don't count.
+  bool inCategory(String name) {
+    String key(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    final names = [?linkName, ...setCategories, for (final c in categories) c.$1, for (final t in tests) ?t.category];
+    return name.isNotEmpty && names.any((n) => key(n) == key(name));
+  }
 }
 
 class Purchase {
   final int id, packageId, days;
   final String name, status; // active | pending | expired
+  final String? title; // current name of the package's only category; null for several, or from an older server
   final int? secondsLeft;
   final List<PackageTest> tests;
+  final List<PdfDoc> pdfs; // of the package's categories, only while active
   Purchase.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         packageId = j['packageId'],
         name = j['name'] ?? '',
+        title = j['title'],
         days = j['days'] ?? 0,
         status = j['status'] ?? 'expired',
         secondsLeft = (j['secondsLeft'] as num?)?.toInt(),
-        tests = [for (final t in j['tests'] ?? []) PackageTest.fromJson(t)];
+        tests = [for (final t in j['tests'] ?? []) PackageTest.fromJson(t)],
+        pdfs = [for (final d in j['pdfs'] ?? []) PdfDoc.fromJson(d)];
 }
 
 class Question {
@@ -218,15 +239,17 @@ class Notif {
         createdAt = DateTime.tryParse('${j['createdAt']}')?.toLocal();
 }
 
-/// A PDF the admin shows on the Free Sets tab. [url] is relative to the server and needs the Bearer header.
+/// A PDF the admin shows on the Free Sets tab or added to a category. [url] is relative to the server and needs the Bearer header.
 class PdfDoc {
   final int id, size;
   final String title, url;
-  final List<String> kinds; // 'learning' and/or 'interview': one PDF can be in both groups
+  final List<String> kinds; // 'learning' and/or 'interview': one PDF can be in both groups; none for a free category's PDF
+  final String? category; // free category the PDF belongs to
   PdfDoc.fromJson(Map<String, dynamic> j)
       : id = j['id'],
         title = j['title'] ?? '',
-        kinds = _pdfKinds(j['kinds'] ?? j['kind']),
+        category = j['category'],
+        kinds = j['category'] != null ? const [] : _pdfKinds(j['kinds'] ?? j['kind']),
         size = ((j['size'] ?? 0) as num).toInt(),
         url = j['url'] ?? '/pdf/${j['id']}';
   static List<String> _pdfKinds(Object? raw) {

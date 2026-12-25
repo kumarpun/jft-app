@@ -261,7 +261,7 @@ class _SearchHostState extends State<SearchHost> {
                     value: _sel,
                     isExpanded: true,
                     isDense: true,
-                    icon: Icon(Icons.arrow_drop_down_rounded, color: primary),
+                    icon: const Icon(Icons.arrow_drop_down_rounded, color: AppColors.goldDeep),
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: primary),
                     dropdownColor: context.pal.surface,
                     items: [
@@ -414,7 +414,7 @@ class AuthPillButton extends StatelessWidget {
 }
 
 /// Shared top bar for pushed pages: white rounded-bottom bar with soft rings, back button and bold title.
-PreferredSizeWidget topBar(BuildContext context, String title, {List<Widget>? actions}) {
+PreferredSizeWidget topBar(BuildContext context, String title, {List<Widget>? actions, double titleSize = 22}) {
   final pal = context.pal;
   final primary = Theme.of(context).colorScheme.primary;
   Widget ring(double d, Color c) => Container(width: d, height: d, decoration: BoxDecoration(shape: BoxShape.circle, color: c));
@@ -424,8 +424,11 @@ PreferredSizeWidget topBar(BuildContext context, String title, {List<Widget>? ac
     surfaceTintColor: Colors.transparent,
     toolbarHeight: 72,
     titleSpacing: 0,
-    title: Text(title),
-    titleTextStyle: TextStyle(color: pal.text, fontSize: 22, fontWeight: FontWeight.w900),
+    title: Padding(
+      padding: const EdgeInsets.only(right: 16),
+      child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+    ),
+    titleTextStyle: TextStyle(color: pal.text, fontSize: titleSize, fontWeight: FontWeight.w900, height: 1.2),
     actions: actions,
     flexibleSpace: Container(
       decoration: BoxDecoration(
@@ -573,6 +576,60 @@ class AuthSwitchLink extends StatelessWidget {
           child: Text.rich(TextSpan(text: '$text ', style: TextStyle(color: context.pal.muted, fontSize: 14), children: [
             TextSpan(text: action, style: TextStyle(color: primary, fontWeight: FontWeight.w800)),
           ])),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tappable row card that opens a page: icon, title, small line under it, arrow.
+class EntryTile extends StatelessWidget {
+  final String title, subtitle;
+  final IconData icon, subtitleIcon;
+  final VoidCallback onTap;
+  const EntryTile({super.key, required this.title, required this.subtitle, required this.icon, required this.subtitleIcon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(22);
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [context.pal.surface, context.pal.primarySoft]),
+        borderRadius: r,
+        border: Border.all(color: Theme.of(context).colorScheme.primary, width: 1.4),
+        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: .08), blurRadius: 14, offset: const Offset(0, 5))],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: r,
+        child: InkWell(
+          borderRadius: r,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Row(children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(16), boxShadow: AppColors.softShadow),
+                child: Icon(icon, color: Colors.white, size: 26),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: context.pal.text, height: 1.2)),
+                  const SizedBox(height: 3),
+                  Row(children: [
+                    Icon(subtitleIcon, size: 14, color: context.pal.muted),
+                    const SizedBox(width: 4),
+                    Text(subtitle, style: TextStyle(color: context.pal.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  ]),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.goldDeep, size: 26),
+            ]),
+          ),
         ),
       ),
     );
